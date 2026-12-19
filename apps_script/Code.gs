@@ -16,9 +16,6 @@ function doPost(e) {
     else if (/^\s*[-*] /.test(line)) body.appendListItem(line.replace(/^\s*[-*] /, '').replace(/\*\*/g, ''));
     else if (line.trim()) body.appendParagraph(line.replace(/\*\*/g, ''));
   });
-  body.appendPageBreak();
-  body.appendParagraph('Transkrypcja').setHeading(DocumentApp.ParagraphHeading.HEADING2);
-  body.appendParagraph(d.transcript || '');
   doc.saveAndClose();
 
   const folderId = props.getProperty('FOLDER_ID');

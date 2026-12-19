@@ -1,10 +1,10 @@
 # YT Digest
 
-Link YouTube → audio MP3 16 kHz mono (gotowe dla dowolnego AI) → transkrypcja (Whisper) → streszczenie po polsku (Claude) → dziennik w PWA na iPhonie → eksport do Google Docs.
+Link YouTube → audio MP3 16 kHz mono z wyrównaną głośnością (gotowe dla dowolnego AI) → „Wyślij audio do AI” (arkusz udostępniania iOS + prompt w schowku) → wklejasz poradnik z czatu do dziennika → eksport do Google Docs. Zero kluczy API.
 
 ## Start
 ```
-cp .env.example .env   # uzupełnij klucze
+cp .env.example .env   # ustaw APP_TOKEN
 docker compose up -d --build
 ```
 Wystaw port 8000 na HTTPS (np. `tailscale serve 8000` albo `cloudflared tunnel --url http://localhost:8000`).

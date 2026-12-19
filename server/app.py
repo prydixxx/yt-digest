@@ -27,7 +27,7 @@ def db():
 with closing(db()) as c:
     c.execute("""CREATE TABLE IF NOT EXISTS entries(
         id INTEGER PRIMARY KEY, url TEXT, title TEXT, channel TEXT, duration INT,
-        status TEXT, error TEXT, transcript TEXT, summary TEXT, gdoc_url TEXT,
+        status TEXT, error TEXT, notes TEXT, gdoc_url TEXT,
         created TEXT DEFAULT CURRENT_TIMESTAMP)""")
     c.commit()
 
@@ -47,13 +47,13 @@ def update(eid, **kw):
 def process(eid: int, url: str):
     try:
         update(eid, status="pobieranie")
-        audio, meta = pipeline.download_audio(url, eid)
-        update(eid, status="transkrypcja", **meta)
-        text = pipeline.transcribe(audio)
-        update(eid, status="streszczanie", transcript=text)
-        update(eid, status="gotowe", summary=pipeline.summarize(meta["title"], text))
+        update(eid, status="gotowe", **pipeline.download_audio(url, eid))
     except Exception as e:  # noqa: BLE001
         update(eid, status="błąd", error=str(e)[-1000:])
+
+
+class Notes(BaseModel):
+    notes: str
 
 
 class NewJob(BaseModel):
@@ -87,6 +87,12 @@ def get_entry(eid: int):
     return dict(r)
 
 
+@app.put("/api/entries/{eid}/notes", dependencies=[Depends(auth)])
+def save_notes(eid: int, body: Notes):
+    update(eid, notes=body.notes)
+    return {"ok": True}
+
+
 @app.delete("/api/entries/{eid}", dependencies=[Depends(auth)])
 def delete_entry(eid: int):
     with closing(db()) as c:
@@ -113,7 +119,7 @@ def to_gdoc(eid: int):
     e = get_entry(eid)
     r = httpx.post(GDOCS_WEBHOOK, follow_redirects=True, timeout=60, json={
         "secret": os.environ.get("GDOCS_SECRET", ""), "title": e["title"], "url": e["url"],
-        "summary": e["summary"], "transcript": e["transcript"]})
+        "summary": e["notes"]})
     r.raise_for_status()
     doc_url = r.json()["url"]
     update(eid, gdoc_url=doc_url)

@@ -64,23 +64,48 @@ async function load() {
   if (rows.some(r => !["gotowe", "błąd"].includes(r.status))) timer = setTimeout(load, 5000);
 }
 
+const PROMPT = `W załączniku nagranie z poradnika YouTube (często Path of Exile 2). Zrób transkrypcję, a potem po polsku praktyczny poradnik: TL;DR, najważniejsze punkty, build/skille/supporty/pasywki/ekwipunek/crafting (jeśli są), kroki do wykonania, pułapki. Nazwy z gry zostaw po angielsku. Nie dodawaj niczego, czego autor nie powiedział.`;
+
 async function show(id) {
   const e = await api("/entries/" + id);
-  $("#list").hidden = true; $("#detail").hidden = false; scrollTo(0, 0);
-  $("#detail").innerHTML = `<div class="bar"><button class="sec" onclick="back()">← Wróć</button>
-    ${e.summary ? `<button class="sec" onclick="copy(${id})">Kopiuj</button>` : ""}
-    <a href="/api/entries/${id}/audio?token=${encodeURIComponent(token)}"><button class="sec">Audio MP3</button></a>
-    ${e.summary ? `<button class="sec" onclick="gdoc(${id})">${e.gdoc_url ? "Docs ✓" : "→ Google Docs"}</button>` : ""}
-    <button class="sec" onclick="del(${id})">🗑</button></div>
-    <h2>${esc(e.title || e.url)}</h2><small><a href="${esc(e.url)}">${esc(e.url)}</a></small>
-    ${e.gdoc_url ? `<p><a href="${esc(e.gdoc_url)}">Otwórz w Google Docs</a></p>` : ""}
-    ${e.error ? `<p style="color:#f66">${esc(e.error)}</p>` : ""}
-    <div class="md">${e.summary ? md(e.summary) : `<p>Status: ${esc(e.status)}</p>`}</div>
-    ${e.transcript ? `<details><summary>Transkrypcja</summary><p>${esc(e.transcript)}</p></details>` : ""}`;
   window._e = e;
+  $("#list").hidden = true; $("#detail").hidden = false; scrollTo(0, 0);
+  const ready = e.status === "gotowe";
+  $("#detail").innerHTML = `<div class="bar"><button class="sec" onclick="back()">← Wróć</button>
+    ${ready ? `<button onclick="shareAudio()">Wyślij audio do AI</button>
+    <a href="${audioUrl(id)}" download><button class="sec">Pobierz MP3</button></a>` : ""}
+    <button class="sec" onclick="copyPrompt()">Kopiuj prompt</button>
+    <button class="sec" onclick="del(${id})">🗑</button></div>
+    <h2>${esc(e.title || e.url)}</h2><small>${esc(e.channel || "")} ${dur(e.duration)} · <a href="${esc(e.url)}">YouTube</a></small>
+    ${e.error ? `<p style="color:#f66">${esc(e.error)}</p>` : ""}
+    ${ready ? "" : `<p>Status: ${esc(e.status)}</p>`}
+    <h3>Notatki / poradnik</h3>
+    <div class="md" id="view">${e.notes ? md(e.notes) : "<small>Wklej tu poradnik z czatu z AI.</small>"}</div>
+    <textarea id="notes" hidden rows="14" style="width:100%;background:var(--card);color:var(--fg);border:1px solid #333;border-radius:10px;padding:10px;font-size:15px">${esc(e.notes)}</textarea>
+    <div class="bar"><button class="sec" id="edit" onclick="edit()">Edytuj</button>
+    ${e.notes ? `<button class="sec" onclick="copyNotes()">Kopiuj</button>
+    <button class="sec" onclick="gdoc(${id})">${e.gdoc_url ? "Docs ✓" : "→ Google Docs"}</button>` : ""}</div>
+    ${e.gdoc_url ? `<p><a href="${esc(e.gdoc_url)}">Otwórz w Google Docs</a></p>` : ""}`;
+  if (!ready) setTimeout(() => !$("#detail").hidden && _e.id === id && show(id), 5000);
+}
+const audioUrl = id => `/api/entries/${id}/audio?token=${encodeURIComponent(token)}`;
+async function shareAudio() {
+  const blob = await (await fetch(audioUrl(_e.id))).blob();
+  const name = (_e.title || "audio").replace(/[^\w\- ]+/g, "").slice(0, 60) + ".mp3";
+  const file = new File([blob], name, { type: "audio/mpeg" });
+  await navigator.clipboard.writeText(PROMPT).catch(() => {});
+  if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] });
+  else location.href = audioUrl(_e.id);
+}
+async function edit() {
+  const t = $("#notes");
+  if (t.hidden) { t.hidden = false; $("#view").hidden = true; $("#edit").textContent = "Zapisz"; t.focus(); return; }
+  await api(`/entries/${_e.id}/notes`, { method: "PUT", body: JSON.stringify({ notes: t.value }) });
+  show(_e.id);
 }
 const back = () => { $("#detail").hidden = true; $("#list").hidden = false; load(); };
-const copy = () => navigator.clipboard.writeText(`${_e.title}\n${_e.url}\n\n${_e.summary}`);
+const copyPrompt = () => navigator.clipboard.writeText(PROMPT);
+const copyNotes = () => navigator.clipboard.writeText(`${_e.title}\n${_e.url}\n\n${_e.notes}`);
 const gdoc = async id => { const r = await api(`/entries/${id}/gdoc`, { method: "POST" }); location.href = r.url; };
 const del = async id => { if (confirm("Usunąć?")) { await api("/entries/" + id, { method: "DELETE" }); back(); } };
 
