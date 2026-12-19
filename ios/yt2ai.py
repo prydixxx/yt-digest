@@ -1,6 +1,6 @@
 import datetime, os, re, sys
 import yt_dlp
-url = sys.argv[1].strip()
+url = (sys.argv[1] if len(sys.argv) > 1 else input(3*chr(62)+chr(32))).strip()
 d = os.path.expanduser("~/Documents/YT-Audio")
 os.makedirs(d, exist_ok=True)
 os.chdir(d)
