@@ -86,15 +86,18 @@ async function show(id) {
     ${e.notes ? `<button class="sec" onclick="copyNotes()">Kopiuj</button>
     <button class="sec" onclick="gdoc(${id})">${e.gdoc_url ? "Docs ✓" : "→ Google Docs"}</button>` : ""}</div>
     ${e.gdoc_url ? `<p><a href="${esc(e.gdoc_url)}">Otwórz w Google Docs</a></p>` : ""}`;
+  window._file = null;
+  if (ready) fetch(audioUrl(id)).then(r => r.blob()).then(b => {  // wcześniej, bo iOS wymaga share() od razu po kliknięciu
+    const name = (e.title || "audio").replace(/[^\w\- ]+/g, "").slice(0, 60) + ".mp3";
+    window._file = new File([b], name, { type: "audio/mpeg" });
+  });
   if (!ready) setTimeout(() => !$("#detail").hidden && _e.id === id && show(id), 5000);
 }
 const audioUrl = id => `/api/entries/${id}/audio?token=${encodeURIComponent(token)}`;
-async function shareAudio() {
-  const blob = await (await fetch(audioUrl(_e.id))).blob();
-  const name = (_e.title || "audio").replace(/[^\w\- ]+/g, "").slice(0, 60) + ".mp3";
-  const file = new File([blob], name, { type: "audio/mpeg" });
-  await navigator.clipboard.writeText(PROMPT).catch(() => {});
-  if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file] });
+function shareAudio() {
+  navigator.clipboard.writeText(PROMPT).catch(() => {});
+  if (!_file) return alert("Plik jeszcze się ładuje, spróbuj za chwilę");
+  if (navigator.canShare?.({ files: [_file] })) navigator.share({ files: [_file] }).catch(() => {});
   else location.href = audioUrl(_e.id);
 }
 async function edit() {
