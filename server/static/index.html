@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<title>YT Digest</title>
+<style>
+  :root { color-scheme: dark; --bg:#111; --card:#1c1c1e; --fg:#eee; --mut:#999; --acc:#c8a24a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 -apple-system, system-ui, sans-serif; background:var(--bg); color:var(--fg);
+         padding: env(safe-area-inset-top) 14px 40px; }
+  h1 { font-size:22px; margin:14px 0; }
+  form { display:flex; gap:8px; }
+  input { flex:1; padding:12px; border-radius:10px; border:1px solid #333; background:var(--card); color:var(--fg); font-size:16px; }
+  button { padding:12px 14px; border:0; border-radius:10px; background:var(--acc); color:#111; font-weight:600; font-size:15px; }
+  button.sec { background:#333; color:var(--fg); }
+  .item { background:var(--card); border-radius:12px; padding:12px; margin:10px 0; }
+  .item small { color:var(--mut); }
+  .st { float:right; font-size:13px; color:var(--acc); }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin:12px 0; }
+  #detail h2 { font-size:19px; }
+  #detail .md h2 { font-size:17px; color:var(--acc); margin-top:18px; }
+  details { margin-top:16px; color:var(--mut); }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<div id="list">
+  <h1>YT Digest</h1>
+  <form id="f"><input id="url" placeholder="Wklej link YouTube" inputmode="url">
+    <button type="button" class="sec" id="paste">📋</button><button>Dodaj</button></form>
+  <div id="items"></div>
+</div>
+<div id="detail" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let token = localStorage.token || (localStorage.token = prompt("Token aplikacji (APP_TOKEN):") || "");
+const api = (p, o = {}) => fetch("/api" + p, { ...o, headers: { "x-token": token, "content-type": "application/json" } })
+  .then(r => { if (r.status === 401) { localStorage.removeItem("token"); location.reload(); } if (!r.ok) throw r; return r.json(); });
+const esc = s => (s || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const md = s => esc(s).replace(/^### (.*)$/gm, "<h3>$1</h3>").replace(/^## (.*)$/gm, "<h2>$1</h2>")
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^\s*[-*] (.*)$/gm, "• $1").replace(/\n/g, "<br>");
+const dur = s => s ? `${Math.floor(s / 60)} min` : "";
+
+async function add(url) {
+  if (!/youtu\.?be/.test(url)) return alert("To nie wygląda na link YouTube");
+  await api("/entries", { method: "POST", body: JSON.stringify({ url }) });
+  $("#url").value = ""; load();
+}
+$("#f").onsubmit = e => { e.preventDefault(); add($("#url").value.trim()); };
+$("#paste").onclick = async () => { $("#url").value = await navigator.clipboard.readText(); };
+
+let timer;
+async function load() {
+  const rows = await api("/entries");
+  $("#items").innerHTML = rows.map(r => `<div class="item" onclick="show(${r.id})">
+    <span class="st">${r.status === "gotowe" ? "" : esc(r.status)}</span>
+    <b>${esc(r.title || r.url)}</b><br><small>${esc(r.channel || "")} ${dur(r.duration)} · ${r.created.slice(0, 10)}</small></div>`).join("");
+  clearTimeout(timer);
+  if (rows.some(r => !["gotowe", "błąd"].includes(r.status))) timer = setTimeout(load, 5000);
+}
+
+async function show(id) {
+  const e = await api("/entries/" + id);
+  $("#list").hidden = true; $("#detail").hidden = false; scrollTo(0, 0);
+  $("#detail").innerHTML = `<div class="bar"><button class="sec" onclick="back()">← Wróć</button>
+    ${e.summary ? `<button class="sec" onclick="copy(${id})">Kopiuj</button>` : ""}
+    <a href="/api/entries/${id}/audio?token=${encodeURIComponent(token)}"><button class="sec">Audio MP3</button></a>
+    ${e.summary ? `<button class="sec" onclick="gdoc(${id})">${e.gdoc_url ? "Docs ✓" : "→ Google Docs"}</button>` : ""}
+    <button class="sec" onclick="del(${id})">🗑</button></div>
+    <h2>${esc(e.title || e.url)}</h2><small><a href="${esc(e.url)}">${esc(e.url)}</a></small>
+    ${e.gdoc_url ? `<p><a href="${esc(e.gdoc_url)}">Otwórz w Google Docs</a></p>` : ""}
+    ${e.error ? `<p style="color:#f66">${esc(e.error)}</p>` : ""}
+    <div class="md">${e.summary ? md(e.summary) : `<p>Status: ${esc(e.status)}</p>`}</div>
+    ${e.transcript ? `<details><summary>Transkrypcja</summary><p>${esc(e.transcript)}</p></details>` : ""}`;
+  window._e = e;
+}
+const back = () => { $("#detail").hidden = true; $("#list").hidden = false; load(); };
+const copy = () => navigator.clipboard.writeText(`${_e.title}\n${_e.url}\n\n${_e.summary}`);
+const gdoc = async id => { const r = await api(`/entries/${id}/gdoc`, { method: "POST" }); location.href = r.url; };
+const del = async id => { if (confirm("Usunąć?")) { await api("/entries/" + id, { method: "DELETE" }); back(); } };
+
+// Skrót iOS / link: /?url=https://youtu.be/...  -> dodaje automatycznie
+const q = new URLSearchParams(location.search).get("url");
+if (q) { history.replaceState(null, "", "/"); add(q); } else load();
+</script>
+</body>
+</html>
