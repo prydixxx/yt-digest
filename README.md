@@ -3,7 +3,7 @@
 Link YouTube → audio MP3 16 kHz mono z wyrównaną głośnością (gotowe dla dowolnego AI) → „Wyślij audio do AI” (arkusz udostępniania iOS + prompt w schowku) → wklejasz poradnik z czatu do dziennika → eksport do Google Docs. Zero kluczy API.
 
 ## iPhone bez serwera (główny sposób)
-1. App Store: **a-Shell** (darmowa). W niej: `pip install yt-dlp`, potem wrzuć `ios/yt2ai.py` do `~/Documents` (Pliki → Na iPhonie → a-Shell).
+1. App Store: **a-Shell** (darmowa). W niej: `pip install yt-dlp`, potem `cat > yt2ai.py`, wklej `ios/yt2ai.py` ikonką wklejania, Enter, Ctrl+D.
 2. Skróty → nowy skrót „YT→AI”:
    - Ustawienia skrótu: *Pokazuj w arkuszu udostępniania*, typ wejścia: URL
    - **Execute Command** (a-Shell): `python3 yt2ai.py "[Wejście skrótu]"`
